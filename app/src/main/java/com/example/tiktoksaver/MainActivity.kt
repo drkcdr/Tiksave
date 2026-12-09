@@ -89,6 +89,7 @@ class MainActivity : Activity() {
 
         if (url != null) {
             val added = store.add(url)
+
             Toast.makeText(
                 this,
                 if (added) "TikTok link saved" else "Link already saved",
@@ -118,8 +119,15 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
 
-        root.addView(listPanel, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(browserPanel, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(
+            listPanel,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
+
+        root.addView(
+            browserPanel,
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        )
 
         setContentView(root)
         buildBrowser()
@@ -149,6 +157,7 @@ class MainActivity : Activity() {
         })
 
         webView = WebView(this)
+
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -165,7 +174,7 @@ class MainActivity : Activity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val uri = request?.url ?: return false
+                val uri = request?.url ?: return true
                 return handleNavigation(uri)
             }
 
@@ -174,21 +183,18 @@ class MainActivity : Activity() {
                 view: WebView?,
                 url: String?
             ): Boolean {
-                if (url == null) return false
+                if (url == null) return true
                 return handleNavigation(Uri.parse(url))
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 currentUrl = url
 
-                if (url.contains("tiktok.com", true) &&
-                    !url.contains("tikwm.com", true)
+                val host = Uri.parse(url).host?.lowercase(Locale.ROOT)
+
+                if (host == "tikwm.com" ||
+                    host?.endsWith(".tikwm.com") == true
                 ) {
-                    view.evaluateJavascript(
-                        "(function(){var c=document.querySelector('link[rel=canonical]')?.href||location.href;AndroidBridge.onTikTokResolved(c);})()",
-                        null
-                    )
-                } else if (url.contains("tikwm.com", true)) {
                     installTikwmAutomation()
                 }
             }
@@ -200,64 +206,30 @@ class MainActivity : Activity() {
         )
     }
 
+    // Only allow TikWM website navigation.
+    // TikTok and all unrelated websites are blocked.
     private fun handleNavigation(uri: Uri): Boolean {
-        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return true
 
-        if (scheme == "http" || scheme == "https") return false
-
-        if (scheme.startsWith("snssdk")) {
-            val originalUrl = uri.getQueryParameter("params_url")
-
-            if (!originalUrl.isNullOrBlank()) {
-                handleTikTokResolved(originalUrl)
-            } else {
-                setStatus("TikTok redirect received, but video URL was missing")
-            }
-
-            return true
-        }
-
-        // Prevent WebView from trying to open unsupported app schemes.
-        return true
-    }
-
-    private fun handleTikTokResolved(url: String) {
-        val full = normalize(url)
-
-        if (full != null && active != null) {
-            active = active!!.copy(
-                url = full,
-                status = "Opening TikWM"
-            )
-
-            store.update(active!!)
-            pendingUrl = full
-
-            webView.loadUrl(
-                "https://www.tikwm.com/originalDownloader.html"
-            )
-        } else {
-            failAndNext("Could not resolve TikTok video URL")
-        }
+        return !(scheme in listOf("http", "https") &&
+            (host == "tikwm.com" || host.endsWith(".tikwm.com")))
     }
 
     private inner class Bridge {
 
         @JavascriptInterface
-        fun onTikTokResolved(url: String) {
+        fun onStatus(s: String) {
             runOnUiThread {
-                handleTikTokResolved(url)
+                setStatus(s)
             }
         }
 
         @JavascriptInterface
-        fun onStatus(s: String) {
-            runOnUiThread { setStatus(s) }
-        }
-
-        @JavascriptInterface
         fun onDownloadUrl(url: String) {
-            runOnUiThread { download(url) }
+            runOnUiThread {
+                download(url)
+            }
         }
 
         @JavascriptInterface
@@ -266,18 +238,6 @@ class MainActivity : Activity() {
                 setStatus("Complete Cloudflare verification, then tap Resume")
             }
         }
-    }
-
-    private fun normalize(raw: String): String? = try {
-        val uri = Uri.parse(raw.trim())
-        val path = uri.path ?: return null
-
-        val m = Regex("""/@([^/]+)/video/(\d+)""").find(path)
-            ?: return null
-
-        "https://www.tiktok.com/@${m.groupValues[1]}/video/${m.groupValues[2]}"
-    } catch (_: Exception) {
-        null
     }
 
     private fun installTikwmAutomation() {
@@ -318,6 +278,7 @@ class MainActivity : Activity() {
                 ).set;
 
                 setter.call(input,videoUrl);
+
                 input.dispatchEvent(new Event('input',{bubbles:true}));
                 input.dispatchEvent(new Event('change',{bubbles:true}));
 
@@ -357,11 +318,29 @@ class MainActivity : Activity() {
 
     private fun resumeAutomation() {
         if (currentUrl.contains("tikwm.com", true)) {
-            webView.evaluateJavascript("window.__saverRun=false;", null)
+            webView.evaluateJavascript(
+                "window.__saverRun=false;",
+                null
+            )
             installTikwmAutomation()
+
         } else if (active != null) {
-            webView.loadUrl(active!!.url)
+            openTikwmForActive()
         }
+    }
+
+    // Always load TikWM, never the original TikTok URL.
+    private fun openTikwmForActive() {
+        val item = active ?: return
+
+        pendingUrl = item.url
+
+        active = item.copy(status = "Opening TikWM")
+        store.update(active!!)
+
+        currentUrl = "https://www.tikwm.com/originalDownloader.html"
+
+        webView.loadUrl(currentUrl)
     }
 
     private fun startBatch() {
@@ -378,7 +357,7 @@ class MainActivity : Activity() {
         active = queue[index]
 
         showBrowser()
-        webView.loadUrl(active!!.url)
+        openTikwmForActive()
     }
 
     private fun download(url: String) {
@@ -388,7 +367,10 @@ class MainActivity : Activity() {
 
         val username = (m?.groupValues?.get(1) ?: "TikTok")
             .filter {
-                it.isLetterOrDigit() || it == '_' || it == '-' || it == '.'
+                it.isLetterOrDigit() ||
+                    it == '_' ||
+                    it == '-' ||
+                    it == '.'
             }
 
         val videoId = m?.groupValues?.get(2)
@@ -408,7 +390,10 @@ class MainActivity : Activity() {
                     Environment.DIRECTORY_DOWNLOADS,
                     filename
                 )
-                .addRequestHeader("Referer", "https://www.tikwm.com/")
+                .addRequestHeader(
+                    "Referer",
+                    "https://www.tikwm.com/"
+                )
 
             val cookie = CookieManager.getInstance()
                 .getCookie("https://www.tikwm.com/")
@@ -457,19 +442,25 @@ class MainActivity : Activity() {
                 if (!c.moveToFirst()) return@use
 
                 val downloadStatus = c.getInt(
-                    c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                    c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_STATUS
+                    )
                 )
 
                 val reason = c.getInt(
-                    c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+                    c.getColumnIndexOrThrow(
+                        DownloadManager.COLUMN_REASON
+                    )
                 )
 
                 val newStatus = when (downloadStatus) {
                     DownloadManager.STATUS_SUCCESSFUL -> "Downloaded"
                     DownloadManager.STATUS_FAILED -> "Failed (error $reason)"
                     DownloadManager.STATUS_PAUSED -> "Paused"
+
                     DownloadManager.STATUS_PENDING,
                     DownloadManager.STATUS_RUNNING -> "Downloading"
+
                     else -> item.status
                 }
 
@@ -496,7 +487,7 @@ class MainActivity : Activity() {
         }
 
         active = queue[index]
-        webView.loadUrl(active!!.url)
+        openTikwmForActive()
     }
 
     private fun failAndNext(message: String) {
@@ -531,6 +522,7 @@ class MainActivity : Activity() {
 
         row1.addView(Button(this).apply {
             text = "Select all"
+
             setOnClickListener {
                 selected.clear()
                 selected.addAll(store.all().map { it.id })
@@ -540,6 +532,7 @@ class MainActivity : Activity() {
 
         row1.addView(Button(this).apply {
             text = "Clear selection"
+
             setOnClickListener {
                 selected.clear()
                 render()
@@ -559,6 +552,7 @@ class MainActivity : Activity() {
 
         row2.addView(Button(this).apply {
             text = "Delete selected"
+
             setOnClickListener {
                 if (selected.isEmpty()) {
                     toast("Select links to delete")
@@ -576,6 +570,7 @@ class MainActivity : Activity() {
 
         listPanel.addView(Button(this).apply {
             text = "Clear downloaded links"
+
             setOnClickListener {
                 val count = store.clearDownloaded()
                 selected.clear()
@@ -585,6 +580,7 @@ class MainActivity : Activity() {
         })
 
         val scroll = ScrollView(this)
+
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -614,6 +610,7 @@ class MainActivity : Activity() {
                     textSize = 18f
                     setPadding(0, 18, 0, 8)
                 })
+
                 previous = date
             }
 
@@ -642,6 +639,7 @@ class MainActivity : Activity() {
             row.addView(Button(this).apply {
                 text = "Delete"
                 textSize = 10f
+
                 setOnClickListener {
                     store.delete(setOf(item.id))
                     selected.remove(item.id)
