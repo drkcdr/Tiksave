@@ -1,46 +1,50 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:allowBackup="true" android:label="TikTok Saver"
+
+    <application
+        android:allowBackup="true"
+        android:label="TikTok Saver"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="www.tiktok.com" />
+                <data
+                    android:scheme="https"
+                    android:host="www.tiktok.com" />
             </intent-filter>
+
         </activity>
-        package com.example.tiktoksaver
 
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
+        <receiver
+            android:name=".ClipboardReceiver"
+            android:enabled="true"
+            android:exported="true">
 
-class ClipboardReceiver : BroadcastReceiver() {
+            <intent-filter>
+                <action android:name="com.example.tiktoksaver.CAPTURE_CLIPBOARD" />
+            </intent-filter>
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != "com.example.tiktoksaver.CAPTURE_CLIPBOARD") {
-            return
-        }
+        </receiver>
 
-        val text = intent.getStringExtra("clipboard_text")
-            ?: intent.data?.getQueryParameter("text")
-            ?: intent.dataString
-            ?: return
-
-        val url = LinkStore.extract(text) ?: return
-
-        LinkStore(context).add(url)
-    }
-}
     </application>
+
 </manifest>
