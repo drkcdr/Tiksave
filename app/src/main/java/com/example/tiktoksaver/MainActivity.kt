@@ -206,8 +206,7 @@ class MainActivity : Activity() {
         )
     }
 
-    // Only allow TikWM website navigation.
-    // TikTok and all unrelated websites are blocked.
+    // Allow only TikWM website navigation.
     private fun handleNavigation(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
         val host = uri.host?.lowercase(Locale.ROOT) ?: return true
@@ -323,13 +322,11 @@ class MainActivity : Activity() {
                 null
             )
             installTikwmAutomation()
-
         } else if (active != null) {
             openTikwmForActive()
         }
     }
 
-    // Always load TikWM, never the original TikTok URL.
     private fun openTikwmForActive() {
         val item = active ?: return
 
