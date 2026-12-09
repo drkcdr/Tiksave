@@ -1,4 +1,28 @@
-- name: Extract and build APK
+name: Build TikTok Saver APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project files
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract and build APK
         run: |
           unzip -q TikTokSaverAndroid_Project.zip -d extracted
           PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts -print -quit)")
@@ -22,10 +46,23 @@
               }
           """
 
-          s = re.sub(r'android\\s*\\{', lambda m: m.group(0) + '\\n' + fix,
-                     s, count=1)
+          s = re.sub(
+              r'android\s*\{',
+              lambda m: m.group(0) + '\n' + fix,
+              s,
+              count=1
+          )
+
           p.write_text(s)
           PY
 
           cd "$PROJECT_DIR"
           gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TikTokSaver-APK
+          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
