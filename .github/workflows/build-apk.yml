@@ -59,22 +59,53 @@ jobs:
           python3 - "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" <<'PY'
           import sys
           from pathlib import Path
+          import re
 
           p = Path(sys.argv[1])
-          lines = p.read_text().splitlines()
+          s = p.read_text()
 
-          for i, line in enumerate(lines):
-              if 'val m = Regex(' in line:
-                  lines[i] = r'        val m = Regex("""/@([^/]+)/video/(\d+)""").find(item.url)'
+          download_start = s.index("    private fun download(url: String) {")
+          normalize_start = s.index("    private fun normalize(raw: String): String? = try {")
 
-              if '.replace(Regex(' in line:
-                  lines[i] = r'            .replace(Regex("""[<>:"/\\|?*]"""), "_")'
+          download = s[download_start:normalize_start]
 
-          p.write_text('\n'.join(lines) + '\n')
+          download = re.sub(
+              r'(?m)^\s*val m = Regex\(.*$',
+              r'        val m = Regex("""/@([^/]+)/video/(\d+)""").find(item.url)',
+              download
+          )
+
+          download = re.sub(
+              r'(?m)^\s*\.replace\(Regex\(.*$',
+              r'            .replace(Regex("""[<>:"/\\|?*]"""), "_")',
+              download
+          )
+
+          normalize_end = s.index(
+              "    private fun installTikwmAutomation()",
+              normalize_start
+          )
+
+          normalize = '''    private fun normalize(raw: String): String? = try {
+                  val u = URL(raw)
+                  val m = Regex("""/@([^/]+)/video/(\\d+)""").find(u.path)
+                  if (m != null) {
+                      "https://www.tiktok.com/@${m.groupValues[1]}/video/${m.groupValues[2]}"
+                  } else {
+                      u.toString()
+                  }
+              } catch (_: Exception) { null }
+
+          '''
+
+          s = s[:download_start] + download + normalize + s[normalize_end:]
+
+          p.write_text(s)
           PY
 
-          echo "===== Kotlin code lines 120-135 ====="
-          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '120,135p'
+          echo "===== Corrected download and normalize functions ====="
+          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '185,205p'
+          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '120,140p'
 
           cd "$PROJECT_DIR"
           gradle assembleDebug
