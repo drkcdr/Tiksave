@@ -59,53 +59,54 @@ jobs:
           python3 - "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" <<'PY'
           import sys
           from pathlib import Path
-          import re
 
           p = Path(sys.argv[1])
           s = p.read_text()
 
-          download_start = s.index("    private fun download(url: String) {")
-          normalize_start = s.index("    private fun normalize(raw: String): String? = try {")
+          # Correct the URL normalization function.
+          start = s.index("    private fun normalize(raw: String): String? = try {")
+          end = s.index("\n    private fun ", start + 10)
 
-          download = s[download_start:normalize_start]
-
-          download = re.sub(
-              r'(?m)^\s*val m = Regex\(.*$',
-              r'        val m = Regex("""/@([^/]+)/video/(\d+)""").find(item.url)',
-              download
-          )
-
-          download = re.sub(
-              r'(?m)^\s*\.replace\(Regex\(.*$',
-              r'            .replace(Regex("""[<>:"/\\|?*]"""), "_")',
-              download
-          )
-
-          normalize_end = s.index(
-              "    private fun installTikwmAutomation()",
-              normalize_start
-          )
-
-          normalize = '''    private fun normalize(raw: String): String? = try {
+          normalize = r'''    private fun normalize(raw: String): String? = try {
                   val u = URL(raw)
-                  val m = Regex("""/@([^/]+)/video/(\\d+)""").find(u.path)
+                  val m = Regex("""/@([^/]+)/video/(\d+)""").find(u.path)
                   if (m != null) {
                       "https://www.tiktok.com/@${m.groupValues[1]}/video/${m.groupValues[2]}"
                   } else {
                       u.toString()
                   }
               } catch (_: Exception) { null }
-
           '''
 
-          s = s[:download_start] + download + normalize + s[normalize_end:]
+          s = s[:start] + normalize + s[end:]
+
+          # Correct only the download function.
+          start = s.index("    private fun download(url: String) {")
+          end = s.find("\n    private fun ", start + 10)
+
+          if end == -1:
+              end = len(s)
+
+          download = s[start:end]
+          lines = download.splitlines()
+
+          for i, line in enumerate(lines):
+              if "val m = Regex(" in line:
+                  lines[i] = r'        val m = Regex("""/@([^/]+)/video/(\d+)""").find(item.url)'
+
+              elif ".replace(Regex(" in line:
+                  lines[i] = r'            .replace(Regex("""[<>:"/\\|?*]"""), "_")'
+
+          s = s[:start] + "\n".join(lines) + s[end:]
 
           p.write_text(s)
           PY
 
-          echo "===== Corrected download and normalize functions ====="
-          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '185,205p'
-          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '120,140p'
+          echo "===== Normalize function ====="
+          grep -A 9 'private fun normalize' "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt"
+
+          echo "===== Download function ====="
+          grep -A 12 'private fun download' "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt"
 
           cd "$PROJECT_DIR"
           gradle assembleDebug
