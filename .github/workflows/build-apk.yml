@@ -56,8 +56,25 @@ jobs:
           p.write_text(s)
           PY
 
-          echo "===== MainActivity.kt lines 180-200 ====="
-          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '180,200p'
+          python3 - "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" <<'PY'
+          import sys
+          from pathlib import Path
+
+          p = Path(sys.argv[1])
+          lines = p.read_text().splitlines()
+
+          for i, line in enumerate(lines):
+              if 'val m = Regex(' in line:
+                  lines[i] = r'        val m = Regex("""/@([^/]+)/video/(\d+)""").find(item.url)'
+
+              if '.replace(Regex(' in line:
+                  lines[i] = r'            .replace(Regex("""[<>:"/\\|?*]"""), "_")'
+
+          p.write_text('\n'.join(lines) + '\n')
+          PY
+
+          echo "===== Corrected Kotlin code ====="
+          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '185,192p'
 
           cd "$PROJECT_DIR"
           gradle assembleDebug
