@@ -56,6 +56,9 @@ jobs:
           p.write_text(s)
           PY
 
+          echo "===== MainActivity.kt lines 180-200 ====="
+          nl -ba "$PROJECT_DIR/app/src/main/java/com/example/tiktoksaver/MainActivity.kt" | sed -n '180,200p'
+
           cd "$PROJECT_DIR"
           gradle assembleDebug
 
